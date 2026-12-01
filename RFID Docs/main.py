@@ -1,29 +1,120 @@
-# from mfrc522 import MFRC522
-# import time
+from machine import Pin, ADC, SoftSPI, PWM
+from time import sleep
+from mfrc522 import MFRC522
 
-# rfid = MFRC522(17, 10, 9, 18, 21)
+# Servo : alimentation 5 V externe rÃ©gulÃ©e, masses communes.
+SERVO_PIN = 8
+PERIOD_US = 20000  # 50 Hz
+
+MIN_PULSE_US = 500
+MAX_PULSE_US = 2500
+ 
+servo = PWM(Pin(SERVO_PIN), freq=50, duty_u16=0)
+
+# Broche où est connecté le capteur
+photoCell = ADC(Pin(2))  
+photoCell.atten(ADC.ATTN_11DB)  # Plage complète
+reed = Pin(5, Pin.IN, Pin.PULL_UP)
+buzzer = Pin(6, Pin.OUT)
+
+pwm_led = PWM(Pin(7, Pin.OUT))
+pwm_led.freq(1000)
+
+# # Test RFID
+# def run():
+#     spi = SoftSPI( # Serial Peripheral Interface (SPI) configuration - Protocole de communication qui connecte un microcontroleur a un RFID reader
+#         baudrate=100000,
+#         polarity=0,
+#         phase=0,
+#         sck=Pin(Pin.board.D13),
+#         mosi=Pin(Pin.board.D11),
+#         miso=Pin(Pin.board.D12),
+#     )
+#     reader = MFRC522(spi=spi, gpioRst=Pin.board.D9, gpioCs=Pin.board.D10)
+
+#     version = reader._rreg(0x37)
+#     if version in (0x00, 0xFF):
+#         raise RuntimeError(
+#             "RC522 not responding (version 0x{:02X}); check power and SPI wiring".format(version)
+#         )
+
+#     print("RC522 ready. Hold one 4-byte UID tag near the reader.")
+#     while True:
+#         status, _ = reader.request(reader.REQIDL)
+#         if status == reader.OK:
+#             status, serial = reader.anticoll()
+#             if status == reader.OK:
+#                 if serial[0] == 0x88:
+#                     print("This tag has a longer UID; this example supports 4-byte UIDs only.")
+#                 else:
+#                     print("UID:", " ".join("{:02X}".format(byte) for byte in serial[:4]))
+#             else:
+#                 print("Tag detected but UID could not be ready; try one tag at a time.")
+#             sleep(1)
+#         else:
+#             sleep(0.1)
+
+
+# if __name__ == "__main__":
+#     run()
+
+
+# # Test photocell
+# print("Test photocell démarré")
 
 # while True:
-#     version = rfid._rreg(0x37)
+#     valeur = photoCell.read()
+#     print("Lumière =", valeur)
 
-#     if version != 0:
-#         print("✅ RC522 détecté :", hex(version))
+#     if valeur < 1000:
+#         print("=> Sombre")
 #     else:
-#         print("❌ Pas de réponse du RC522")
+#         print("=> Lumineux")
 
-#     time.sleep(1)
+#     sleep(0.5)
 
-from mfrc522 import MFRC522
-import time
+def change_intensite_luminosite():
+    valeur = photoCell.read()
+    if valeur < 1000:
+        print("=> Sombre")
+        pwm_led.duty(valeur)
+    else:
+        print("=> Lumineux")
+        pwm_led.duty(1023)  # Intensité maximale
 
-rfid = MFRC522(17, 10, 9, 18, 21)
 
-print("RFID prêt")
-
+# Test buzzer
+print("Test buzzer démarré")
+   
 while True:
-    stat, _ = rfid.request(rfid.REQIDL)
+    buzzer.on()
+    sleep(0.5)
+    buzzer.off()
+    sleep(0.5)
 
-    if stat == rfid.OK:
-        print("✅ Carte lue !")
+# # Test reed switch
+# while True:
+#     if reed.value() == 0:
+#         print("Porte fermee")
+#     else:
+#         print("Porte ouverte")
 
-    time.sleep(0.2)
+#     sleep(0.5)
+ 
+ 
+# # Test servo
+# def set_angle(angle):
+#     """Set an approximate servo angle between 0 and 180 degrees."""
+#     if not 0 <= angle <= 180:
+#         raise ValueError("Servo angle must be between 0 and 180 degrees")
+ 
+#     pulse_us = MIN_PULSE_US + (MAX_PULSE_US - MIN_PULSE_US) * angle / 180
+#     servo.duty_u16(int(pulse_us * 65535 / PERIOD_US))
+ 
+# try:
+#     while True:
+#         for angle in (0, 90, 180, 90):
+#             set_angle(angle)
+#             sleep(1)
+# finally:
+#     servo.deinit()
