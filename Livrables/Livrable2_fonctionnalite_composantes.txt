@@ -1,0 +1,59 @@
+But de l'utilisation des composantes :
+
+RC522 : Scanner une carte pour permettre l'acces au coffre
+- Doit prendre en compte le numero de la carte pour son acces au coffre (UID)
+- Serial Peripheral Interface (SPI) configuration - Protocole de communication qui connecte un microcontroleur a un RFID reader
+- MFRC522 est un reader sans contact qui permet les acces et l'identification.
+
+Buzzer : Utilite sonore
+- Cle valide : Un bip
+- Cle ferme : Deux bip
+- Cle refuse : Trois bips rapides
+- Alarme : Bip continue
+- Porte ouvert apres un certain nombre de temps : Bip periodique
+
+Photo Cell : Donne une valeur qui change selon l'intensite de la lumiere
+- Valeur entre 0 a 4095
+	- Les valeurs doivent etre calcules selon les tests que je vais faire en classe. 
+	- Lumiere couvert avec la main = 0
+	- Lumiere moins entrant (mon corps qui hover avec une distance de 20cm) = 5 a 15
+	- Lumiere ambiante de la chambre = 100 a 150
+	- Lumiere directe (test avec lampe telephone) = peut aller jusqua la valeur maximum, varie de l'intensite de la lumiere ainsi de sa direction
+- Utile si nous voulons mettre une lumiere automatique dans le coffre au moment de l'ouverture.
+
+LED Blanche : Permet de voir l'interieur du coffre
+- Change son intensite dependamment de la valeur du photocell, valeur a voir au moment qu'on fait les tests.
+
+Reed Switch : Permet de savoir si la porte est ouvert ou ferme
+- Nous avons besoin de coller un aimant sur la porte et qu'il a un contact avec le Reed Switch
+	- Porte ferme : L'aimant est proche du Reed Switch
+	- Porte ouvert : l'aimant est loin du Reed Switch
+		- Permet ainsi de detecter le buzzer et faire un bruit periodique apres un certain temps
+
+LED RGB : Permet de donner un visuel qui signalise le resultat d'une carte scannee
+	- VERT : Acces autorise
+	- ROUGE : Acces refuse
+		- Apres 3 tentatives, reste rouge jusqu'a ce que le minuteur acheve
+	-ROUGE/BLEU alternative : Acces force
+
+LCD Screen : Permet d'afficher :
+	- ACCESS GRANTED
+	- ACCESS DENIED
+	- TIMER : HH:SS
+	- FORCED ENTRY
+
+Bouton poussoir : Permet de reinitialiser la carte enregistree avec une nouvelle
+	- Maintenir : Change de carte
+	- Double Click : Annule enregistrement
+
+PowerBank : Pour donner de l'energie au coffre.
+
+Documentation extra:
+	- https://www.youtube.com/watch?v=iBjNpcQ4fG8
+	- https://www.electronicwings.com/esp32/rfid-rc522-interfacing-with-esp32 
+	- https://www.scribd.com/document/470723494/LCD-HD44780U-LCD-II-PC-0802-A-pinout-pdf
+PhotoCell Sensor :
+	- https://docs.keyestudio.com/projects/KS0028/en/latest/docs/KS0028.html
+Buzzer :
+	- https://www.circuitbasics.com/how-to-use-active-and-passive-buzzers-on-the-arduino/
+	- https://www.keyestudio.com/products/free-shipping-keyestudio-passive-buzzer-alarm-module-for-arduino
