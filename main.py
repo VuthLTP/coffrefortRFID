@@ -1,5 +1,7 @@
 from machine import I2C, Pin
+import time
 
+from mfrc522 import MFRC522
 from pins import Pins
 from ssd1306 import SSD1306_I2C
 
@@ -19,8 +21,26 @@ if address is None:
 
 oled = SSD1306_I2C(WIDTH, HEIGHT, i2c, addr=address)
 
-oled.fill(0)
-oled.text("Bonjour!", 0, 0)
-oled.text("OLED 0.91 128x32", 0, 16)
-oled.rect(0, 0, WIDTH, HEIGHT, 1)
-oled.show()
+
+def show_message(line1, line2=""):
+    oled.fill(0)
+    oled.text(line1, 0, 0)
+    oled.text(line2, 0, 16)
+    oled.rect(0, 0, WIDTH, HEIGHT, 1)
+    oled.show()
+
+
+show_message("OLED 0.91 128x32", "Initialisation RFID")
+
+rfid = MFRC522(Pins.D8, Pins.D7, Pins.D6, Pins.D9, Pins.D10)
+print("RFID pret")
+show_message("RFID pret", "Tapez carte ici")
+
+while True:
+    stat, _ = rfid.request(rfid.REQIDL)
+
+    if stat == rfid.OK:
+        print("Carte lue !")
+        show_message("Carte lue !")
+
+    time.sleep_ms(200)
