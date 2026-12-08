@@ -32,6 +32,13 @@ tableau_son = {
 pwm_led = PWM(Pin(7, Pin.OUT))
 pwm_led.freq(1000)
 
+rgb_rouge = Pin(Pin.board.D6, Pin.OUT)
+rgb_vert = Pin(Pin.board.D7, Pin.OUT)
+rgb_bleu = Pin(Pin.board.D8, Pin.OUT)
+
+
+### SECTION METHODES ###
+
 # def set_angle(angle):
 #     # Calcul de la largeur d'impulsion en microsecondes
 #     pulse_width = MIN_PULSE_US + (angle / 180) * (MAX_PULSE_US - MIN_PULSE_US)
@@ -42,8 +49,10 @@ pwm_led.freq(1000)
 #     # Définition du rapport cyclique pour le servo
 #     servo.duty_u16(duty_cycle)
 
+# Methode Scanner
 def scanner():
-    BON_UID = (0x33, 0x59, 0x97, 0x13)
+    BON_UID = (0xDE, 0xAD, 0xBE, 0xEF) # VRAI
+    # BON_UID = (0x33, 0x59, 0x97, 0x13) # VRAI
     spi = SoftSPI( # Serial Peripheral Interface (SPI) configuration - Protocole de communication qui connecte un microcontroleur a un RFID reader
        baudrate=100000,
         polarity=0,
@@ -74,45 +83,68 @@ def scanner():
         else:
             sleep(0.1)
 
+# Methode Couleur RGB
+def couleur_rgb(r=0, g=0, b=0):
+    rgb_rouge.value(r)
+    rgb_vert.value(g)
+    rgb_bleu.value(b)
+
+# Methode Accès au Coffre
 def acces_coffre():
     MAX_ESSAIS = 3
     LOCK_TIME = 120
     compteur_essais = 0
     while True:
         if scanner():
+            couleur_rgb(1, 0, 1)
             type_buzzer("accepte")
             return True
+        couleur_rgb(0, 1, 1)
         type_buzzer("refuse")
         compteur_essais += 1
 
         if compteur_essais >= MAX_ESSAIS:
             print("Nombre maximum d'essais atteint. Coffre verrouillé pour {} secondes.".format(LOCK_TIME)) #LCD SHOWS THE MESSAGE
+            couleur_rgb(0, 1, 1)
             type_buzzer("rejet")
             sleep(LOCK_TIME)
             compteur_essais = 0
 
+# Changement luminosite avec la photocell
 def change_intensite_luminosite():
         while True:
             valeur = photoCell.read()
             pwm_led.duty(valeur) 
             print(valeur)
 
+# Clignotement RGB lors d'une violation
+def clignotement_rgb():
+    while True:
+        type_buzzer("renforce")
+        couleur_rgb(0, 1, 1)
+        sleep(0.2)
+        couleur_rgb(1, 1, 0)
+        print("BREACH DETECTED")
+
+# Coffre ouvert
 def coffre_ouvert():
     DELAI_ALARME = 120000
-    debut_ouverture = time.ticks_ms()
+    debut_ouverture = ticks_ms()
 
     while True:
-        if reed.value() == 0: 
+        if reed.value() == 1: 
             print("Coffre ouvert") #MESSAGE ON LCD
-            if time.ticks_diff(time.ticks_ms(), debut_ouverture) > DELAI_ALARME:
+            if ticks_diff(ticks_ms(), debut_ouverture) > DELAI_ALARME:
                 print("Délai d'alarme dépassé!")
                 type_buzzer("long_ouvert")
             sleep(1)
         else:
             print("Coffre fermé")
+            couleur_rgb(1, 1, 1)
             type_buzzer("ferme")
             sleep(1)  
 
+# Methode Buzzer
 def type_buzzer(situation):
     buzzer.duty(0)  
     for freq, duration in tableau_son[situation]:
@@ -122,13 +154,16 @@ def type_buzzer(situation):
         buzzer.duty(0)  
         sleep(0.1) 
 
+# Main program
 try :
     pwm_led.duty(0)
+    rgb_rouge.value(1)
+    rgb_vert.value(1)
+    rgb_bleu.value(1)
     print("Scanner prêt. Approchez votre badge.") 
     scanner()
     while True:
         if acces_coffre():
-            print("Coffre ouvert")
             # set_angle(90)
             coffre_ouvert()
             # set_angle(0)
