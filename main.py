@@ -1,4 +1,4 @@
-from machine import I2C, Pin
+from machine import I2C, PWM, Pin
 import time
 
 from mfrc522 import MFRC522
@@ -7,6 +7,35 @@ from ssd1306 import SSD1306_I2C
 
 WIDTH = 128
 HEIGHT = 32
+SERVO_PERIOD_US = 20_000
+SERVO_MIN_PULSE_US = 500
+SERVO_MAX_PULSE_US = 2_500
+LOCKED_ANGLE = 0
+UNLOCKED_ANGLE = 90
+SERVO_TEST_ON_STARTUP = False
+
+servo = PWM(Pin(Pins.D5), freq=50)
+
+
+def set_servo_angle(angle):
+    if not 0 <= angle <= 180:
+        raise ValueError("Servo angle must be between 0 and 180 degrees")
+
+    pulse_us = SERVO_MIN_PULSE_US + (
+        (SERVO_MAX_PULSE_US - SERVO_MIN_PULSE_US) * angle / 180
+    )
+    servo.duty_u16(int(pulse_us * 65_535 / SERVO_PERIOD_US))
+
+
+set_servo_angle(LOCKED_ANGLE)
+
+if SERVO_TEST_ON_STARTUP:
+    print("Test servo: deverrouillage")
+    set_servo_angle(UNLOCKED_ANGLE)
+    time.sleep(1)
+    print("Test servo: verrouillage")
+    set_servo_angle(LOCKED_ANGLE)
+    time.sleep(1)
 
 i2c = I2C(0, scl=Pin(Pins.A5), sda=Pin(Pins.A4), freq=100_000)
 devices = i2c.scan()
@@ -43,6 +72,8 @@ print("Porte", door_status)
 show_message("RFID pret", "Porte: " + door_status)
 
 card_present = False
+servo_unlocked = False
+door_opened_since_unlock = False
 last_rfid_check = time.ticks_ms()
 
 while True:
@@ -56,7 +87,15 @@ while True:
             reed_state = current_state
             door_status = "FERMEE" if reed_state == 0 else "OUVERTE"
             print("Porte", door_status)
-            message = "Carte lue !" if card_present else "RFID pret"
+            if servo_unlocked and reed_state == 1:
+                door_opened_since_unlock = True
+            elif servo_unlocked and door_opened_since_unlock:
+                set_servo_angle(LOCKED_ANGLE)
+                servo_unlocked = False
+                door_opened_since_unlock = False
+                print("Serrure verrouillee")
+
+            message = "Acces autorise" if servo_unlocked else "RFID pret"
             show_message(message, "Porte: " + door_status)
 
     now = time.ticks_ms()
@@ -67,11 +106,17 @@ while True:
         if stat == rfid.OK:
             if not card_present:
                 print("Carte lue !")
-                show_message("Carte lue !", "Porte: " + door_status)
+                if not servo_unlocked:
+                    set_servo_angle(UNLOCKED_ANGLE)
+                    servo_unlocked = True
+                    door_opened_since_unlock = reed_state == 1
+                    print("Serrure deverrouillee")
+                show_message("Acces autorise", "Porte: " + door_status)
             card_present = True
         else:
             if card_present:
-                show_message("RFID pret", "Porte: " + door_status)
+                message = "Acces autorise" if servo_unlocked else "RFID pret"
+                show_message(message, "Porte: " + door_status)
             card_present = False
 
     time.sleep_ms(10)
