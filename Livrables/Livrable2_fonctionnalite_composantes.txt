@@ -42,10 +42,7 @@ LCD Screen : Permet d'afficher :
 	- TIMER : HH:SS
 	- FORCED ENTRY
 
-Bouton poussoir : Permet de reinitialiser la carte enregistree avec une nouvelle
-	- Maintenir : Change de carte
-	- Double Click : Annule enregistrement
-Servo 9G : 
+Servo 9G : Permet de fermer le coffre
 
 PowerBank : Pour donner de l'energie au coffre.
 

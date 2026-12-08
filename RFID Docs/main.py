@@ -51,8 +51,8 @@ rgb_bleu = Pin(Pin.board.D8, Pin.OUT)
 
 # Methode Scanner
 def scanner():
-    BON_UID = (0xDE, 0xAD, 0xBE, 0xEF) # VRAI
-    # BON_UID = (0x33, 0x59, 0x97, 0x13) # VRAI
+    BON_UID = (0xDE, 0xAD, 0xBE, 0xEF) # FAUX
+    #BON_UID = (0x33, 0x59, 0x97, 0x13) # VRAI
     spi = SoftSPI( # Serial Peripheral Interface (SPI) configuration - Protocole de communication qui connecte un microcontroleur a un RFID reader
        baudrate=100000,
         polarity=0,
@@ -101,6 +101,7 @@ def acces_coffre():
             return True
         couleur_rgb(0, 1, 1)
         type_buzzer("refuse")
+        couleur_rgb(1, 1, 1)
         compteur_essais += 1
 
         if compteur_essais >= MAX_ESSAIS:
@@ -108,6 +109,7 @@ def acces_coffre():
             couleur_rgb(0, 1, 1)
             type_buzzer("rejet")
             sleep(LOCK_TIME)
+            couleur_rgb(1, 1, 1)
             compteur_essais = 0
 
 # Changement luminosite avec la photocell
@@ -130,7 +132,7 @@ def clignotement_rgb():
 def coffre_ouvert():
     DELAI_ALARME = 120000
     debut_ouverture = ticks_ms()
-
+    change_intensite_luminosite()
     while True:
         if reed.value() == 1: 
             print("Coffre ouvert") #MESSAGE ON LCD
@@ -142,6 +144,7 @@ def coffre_ouvert():
             print("Coffre fermé")
             couleur_rgb(1, 1, 1)
             type_buzzer("ferme")
+            pwm_led.duty(0)
             sleep(1)  
 
 # Methode Buzzer
