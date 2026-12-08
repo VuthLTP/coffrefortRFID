@@ -1,16 +1,26 @@
-from micropython import const
-import framebuf
-# Exemple avec ESP32 : SDA = GPIO 21, SCL = GPIO 22
-# (Sur Raspberry Pi Pico, utilisez par ex. sda=Pin(0), scl=Pin(1) ou Pin(4)/Pin(5))
-i2c = SoftI2C(sda=Pins.A1, scl=Pins.A2)
- 
-oled = ssd1306.SSD1306_I2C(128, 32, i2c)
+from machine import I2C, Pin
 
+from pins import Pins
+from ssd1306 import SSD1306_I2C
 
+WIDTH = 128
+HEIGHT = 32
 
+i2c = I2C(0, scl=Pin(Pins.A5), sda=Pin(Pins.A4), freq=100_000)
+devices = i2c.scan()
+print([hex(addr) for addr in devices])
+address = next((addr for addr in (0x3C, 0x3D) if addr in devices), None)
 
-oled.fill(0)                  # Efface l'écran
-oled.text("Bonjour!", 0, 0)    # Ligne 1 (y = 0)
-oled.text("OLED 0.91 128x32", 0, 16)  # Ligne 2 (y = 16)
-oled.rect(0, 0, 128, 32, 1)   # Bordure autour de l'écran
-oled.show()                   
+if address is None:
+    raise RuntimeError(
+        "No OLED found at I2C address 0x3C or 0x3D; "
+        "check SDA/SCK wiring and power."
+    )
+
+oled = SSD1306_I2C(WIDTH, HEIGHT, i2c, addr=address)
+
+oled.fill(0)
+oled.text("Bonjour!", 0, 0)
+oled.text("OLED 0.91 128x32", 0, 16)
+oled.rect(0, 0, WIDTH, HEIGHT, 1)
+oled.show()
