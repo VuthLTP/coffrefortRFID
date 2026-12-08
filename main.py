@@ -34,13 +34,44 @@ show_message("OLED 0.91 128x32", "Initialisation RFID")
 
 rfid = MFRC522(Pins.D8, Pins.D7, Pins.D6, Pins.D9, Pins.D10)
 print("RFID pret")
-show_message("RFID pret", "Tapez carte ici")
+reed = Pin(Pins.D2, Pin.IN, Pin.PULL_UP)
+reed_state = reed.value()
+
+print("Capteur de porte sur D2 (GPIO 5)")
+door_status = "FERMEE" if reed_state == 0 else "OUVERTE"
+print("Porte", door_status)
+show_message("RFID pret", "Porte: " + door_status)
+
+card_present = False
+last_rfid_check = time.ticks_ms()
 
 while True:
-    stat, _ = rfid.request(rfid.REQIDL)
+    current_state = reed.value()
 
-    if stat == rfid.OK:
-        print("Carte lue !")
-        show_message("Carte lue !")
+    if current_state != reed_state:
+        time.sleep_ms(30)
+        current_state = reed.value()
 
-    time.sleep_ms(200)
+        if current_state != reed_state:
+            reed_state = current_state
+            door_status = "FERMEE" if reed_state == 0 else "OUVERTE"
+            print("Porte", door_status)
+            message = "Carte lue !" if card_present else "RFID pret"
+            show_message(message, "Porte: " + door_status)
+
+    now = time.ticks_ms()
+    if time.ticks_diff(now, last_rfid_check) >= 200:
+        last_rfid_check = now
+        stat, _ = rfid.request(rfid.REQIDL)
+
+        if stat == rfid.OK:
+            if not card_present:
+                print("Carte lue !")
+                show_message("Carte lue !", "Porte: " + door_status)
+            card_present = True
+        else:
+            if card_present:
+                show_message("RFID pret", "Porte: " + door_status)
+            card_present = False
+
+    time.sleep_ms(10)
