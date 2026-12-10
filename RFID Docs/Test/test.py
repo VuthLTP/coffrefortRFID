@@ -24,42 +24,42 @@ pwm_led = PWM(Pin(7, Pin.OUT))
 pwm_led.freq(1000)
 
 # Test RFID
-# def run():
-#     spi = SoftSPI( # Serial Peripheral Interface (SPI) configuration - Protocole de communication qui connecte un microcontroleur a un RFID reader
-#         baudrate=100000,
-#         polarity=0,
-#         phase=0,
-#         sck=Pin(Pin.board.D13),
-#         mosi=Pin(Pin.board.D11),
-#         miso=Pin(Pin.board.D12),
-#     )
-#     reader = MFRC522(spi=spi, gpioRst=Pin.board.D9, gpioCs=Pin.board.D10)
+def run():
+    spi = SoftSPI( # Serial Peripheral Interface (SPI) configuration - Protocole de communication qui connecte un microcontroleur a un RFID reader
+        baudrate=100000,
+        polarity=0,
+        phase=0,
+        sck=Pin(Pin.board.D13),
+        mosi=Pin(Pin.board.D11),
+        miso=Pin(Pin.board.D12),
+    )
+    reader = MFRC522(spi=spi, gpioRst=Pin.board.D9, gpioCs=Pin.board.D10)
 
-#     version = reader._rreg(0x37)
-#     if version in (0x00, 0xFF):
-#         raise RuntimeError(
-#             "RC522 not responding (version 0x{:02X}); check power and SPI wiring".format(version)
-#         )
+    version = reader._rreg(0x37)
+    if version in (0x00, 0xFF):
+        raise RuntimeError(
+            "RC522 not responding (version 0x{:02X}); check power and SPI wiring".format(version)
+        )
 
-#     print("RC522 ready. Hold one 4-byte UID tag near the reader.")
-#     while True:
-#         status, _ = reader.request(reader.REQIDL)
-#         if status == reader.OK:
-#             status, serial = reader.anticoll()
-#             if status == reader.OK:
-#                 if serial[0] == 0x88:
-#                     print("This tag has a longer UID; this example supports 4-byte UIDs only.")
-#                 else:
-#                     print("UID:", " ".join("{:02X}".format(byte) for byte in serial[:4]))
-#             else:
-#                 print("Tag detected but UID could not be ready; try one tag at a time.")
-#             sleep(1)
-#         else:
-#             sleep(0.1)
+    print("RC522 ready. Hold one 4-byte UID tag near the reader.")
+    while True:
+        status, _ = reader.request(reader.REQIDL)
+        if status == reader.OK:
+            status, serial = reader.anticoll()
+            if status == reader.OK:
+                if serial[0] == 0x88:
+                    print("This tag has a longer UID; this example supports 4-byte UIDs only.")
+                else:
+                    print("UID:", " ".join("{:02X}".format(byte) for byte in serial[:4]))
+            else:
+                print("Tag detected but UID could not be ready; try one tag at a time.")
+            sleep(1)
+        else:
+            sleep(0.1)
 
 
-# if __name__ == "__main__":
-#     run()
+if __name__ == "__main__":
+    run()
 
 
 # # Test photocell
@@ -76,20 +76,20 @@ pwm_led.freq(1000)
 
 #     sleep(0.5)
 
-def change_intensite_luminosite():
-    while True:
-        valeur = photoCell.read()
-        print("Lumière =", valeur)
+# def change_intensite_luminosite():
+#     while True:
+#         valeur = photoCell.read()
+#         print("Lumière =", valeur)
 
-        if valeur < 1000:
-            print("=> Sombre")
-            pwm_led.duty(valeur)
-        else:
-            print("=> Lumineux")
-            pwm_led.duty(1023)  # Intensité maximale
-        sleep(0.2)
+#         if valeur < 1000:
+#             print("=> Sombre")
+#             pwm_led.duty(valeur)
+#         else:
+#             print("=> Lumineux")
+#             pwm_led.duty(1023)  # Intensité maximale
+#         sleep(0.2)
 
-change_intensite_luminosite()
+# change_intensite_luminosite()
 
 # # Reed Switch test
 # print("Test reed switch started")
