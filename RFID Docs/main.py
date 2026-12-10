@@ -139,7 +139,7 @@ def scanner():
                 else:
                     print("UID:", " ".join("{:02X}".format(byte) for byte in serial[:4]))
                     if tuple(serial[:4]) == BON_UID:
-                        show_message("Acces", "autorise")
+                        show_message("ACCES", "AUTORISE")
                         return True
                     else:
                         show_message("ACCES", "REFUSE")
@@ -181,8 +181,8 @@ def acces_refuse(essais):
     
     if essais > MAX_ESSAIS:
         show_message("TROP D'ESSAIS", "FERME POUR {}".format(LOCK_TIME)) #LCD SHOWS THE MESSAGE
+        fin = ticks_add(ticks_ms(), LOCK_TIME * 1000)
         type_buzzer("rejet")
-        fin = ticks_add(ticks_ms(), DELAI_ALARME)
 
         while ticks_diff(fin, ticks_ms()) > 0:
             couleur_rgb(0,1,1)
@@ -255,7 +255,7 @@ try :
 
 except KeyboardInterrupt:
     print('Arrêt du programme')
-    show_message("ETEIGNEMENT", "COFFRE-FORT")
+    show_message("ARRET", "COFFRE-FORT")
     couleur_rgb(1, 1, 1)
     pwm_led.deinit()
     servo.deinit()
