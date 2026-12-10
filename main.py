@@ -1,220 +1,261 @@
-from machine import ADC, I2C, PWM, Pin
-import time
-
+from machine import Pin, ADC, I2C, SoftSPI, PWM
+from time import sleep, time, ticks_ms, ticks_diff, ticks_add
 from mfrc522 import MFRC522
-from pins import Pins
 from ssd1306 import SSD1306_I2C
 
+# Servo : alimentation 5 V externe rÃ©gulÃ©e, masses communes.
+SERVO_PIN = 8
+PERIOD_US = 20000  # 50 Hz
+MIN_PULSE_US = 500
+MAX_PULSE_US = 2500
+
+angle = 90  # Angle initial du servo (0 à 180 degres)
+servo = PWM(Pin(SERVO_PIN), freq=50, duty_u16=0)
+
+# Photocell Sensor
+photoCell = ADC(Pin(2))  
+photoCell.atten(ADC.ATTN_11DB)  # Plage complete
+
+# Broche pour le lecteur RFID
+spi = SoftSPI( # Serial Peripheral Interface (SPI) configuration - Protocole de communication qui connecte un microcontroleur a un RFID reader
+    baudrate=100000,
+    polarity=0,
+    phase=0,
+    sck=Pin(Pin.board.D13),
+    mosi=Pin(Pin.board.D11),
+    miso=Pin(Pin.board.D12),
+)
+reader = MFRC522(spi=spi, gpioRst=Pin.board.D9, gpioCs=Pin.board.D10)
+
+# Reed Switch
+reed = Pin(5, Pin.IN, Pin.PULL_UP)
+
+# Buzzer
+buzzer = Pin(6,Pin.OUT)  # Initialisation du buzzer avec une frequence de 1000 Hz et une intensite nulle
+
+# Tableau des sons
+tableau_son = {
+    "accepte": [(1000, 0.15), (2000, 0.3)],
+    "refuse": [(300, 0.25), (300, 0.5)],
+    "long_ouvert": [(500, 0.1), (1000, 0.1), (500, 0.1)],
+    "rejet": [(1500, 0.2), (300, 0.2)]*5,
+    "renforce": [(1000, 0.15), (2000, 0.3), (3000, 0.5)],
+    "ferme": [(2000, 0.1), (1200, 0.1), (700, 0.25)],
+}
+
+# LED
+pwm_led = PWM(Pin(7, Pin.OUT), freq=1000, duty_u16=0)
+
+# RGB
+rgb_rouge = Pin(Pin.board.D6, Pin.OUT)
+rgb_vert = Pin(Pin.board.D7, Pin.OUT)
+rgb_bleu = Pin(Pin.board.D8, Pin.OUT)
+
+# OLED
 WIDTH = 128
 HEIGHT = 32
-SERVO_PERIOD_US = 20_000
-SERVO_MIN_PULSE_US = 500
-SERVO_MAX_PULSE_US = 2_500
-LOCKED_ANGLE = 0
-UNLOCKED_ANGLE = 90
-SERVO_TEST_ON_STARTUP = False
-DOOR_ALARM_DELAY_MS = 120_000
-LIGHT_UPDATE_INTERVAL_MS = 100
-ALARM_REPEAT_INTERVAL_MS = 5_000
-
-ACCESS_TONE = ((1000, 150), (2000, 300))
-DOOR_CLOSED_TONE = ((2000, 100), (1200, 100), (700, 250))
-DOOR_ALARM_TONE = ((500, 100), (1000, 100), (500, 100))
-
-servo = PWM(Pin(Pins.D5), freq=50)
-buzzer = PWM(Pin(Pins.D3), freq=1000)
-buzzer.duty_u16(0)
-door_light = PWM(Pin(Pins.D4), freq=1000)
-door_light.duty_u16(0)
-photo_cell = ADC(Pin(Pins.A1))
-photo_cell.atten(ADC.ATTN_11DB)
-
-# D6-D8 are used by the current RFID wiring, so RGB uses free pins D11-D13.
-rgb_red = Pin(Pins.D11, Pin.OUT)
-rgb_green = Pin(Pins.D12, Pin.OUT)
-rgb_blue = Pin(Pins.D13, Pin.OUT)
-sound_steps = ()
-sound_index = 0
-sound_deadline = 0
-sound_in_gap = False
-sound_active = False
-
-
-def set_servo_angle(angle):
-    if not 0 <= angle <= 180:
-        raise ValueError("Servo angle must be between 0 and 180 degrees")
-
-    pulse_us = SERVO_MIN_PULSE_US + (
-        (SERVO_MAX_PULSE_US - SERVO_MIN_PULSE_US) * angle / 180
-    )
-    servo.duty_u16(int(pulse_us * 65_535 / SERVO_PERIOD_US))
-
-
-def set_rgb(red=False, green=False, blue=False):
-    rgb_red.value(0 if red else 1)
-    rgb_green.value(0 if green else 1)
-    rgb_blue.value(0 if blue else 1)
-
-
-def start_sound(pattern):
-    global sound_steps, sound_index, sound_deadline, sound_in_gap, sound_active
-
-    sound_steps = pattern
-    sound_index = 0
-    sound_in_gap = False
-    sound_active = bool(pattern)
-    if sound_active:
-        frequency, duration = sound_steps[0]
-        buzzer.freq(frequency)
-        buzzer.duty_u16(32_768)
-        sound_deadline = time.ticks_add(time.ticks_ms(), duration)
-
-
-def update_sound(now):
-    global sound_index, sound_deadline, sound_in_gap, sound_active
-
-    if not sound_active or time.ticks_diff(now, sound_deadline) < 0:
-        return
-
-    if not sound_in_gap:
-        buzzer.duty_u16(0)
-        sound_in_gap = True
-        sound_deadline = time.ticks_add(now, 100)
-        return
-
-    sound_index += 1
-    if sound_index >= len(sound_steps):
-        sound_active = False
-        return
-
-    frequency, duration = sound_steps[sound_index]
-    buzzer.freq(frequency)
-    buzzer.duty_u16(32_768)
-    sound_in_gap = False
-    sound_deadline = time.ticks_add(now, duration)
-
-
-set_servo_angle(LOCKED_ANGLE)
-set_rgb(blue=True)
-
-if SERVO_TEST_ON_STARTUP:
-    print("Test servo: deverrouillage")
-    set_servo_angle(UNLOCKED_ANGLE)
-    time.sleep(1)
-    print("Test servo: verrouillage")
-    set_servo_angle(LOCKED_ANGLE)
-    time.sleep(1)
-
-i2c = I2C(0, scl=Pin(Pins.A5), sda=Pin(Pins.A4), freq=100_000)
+i2c = I2C(0, scl=Pin(12), sda=Pin(11), freq=100_000)
 devices = i2c.scan()
 print([hex(addr) for addr in devices])
 address = next((addr for addr in (0x3C, 0x3D) if addr in devices), None)
-
 if address is None:
     raise RuntimeError(
         "No OLED found at I2C address 0x3C or 0x3D; "
         "check SDA/SCK wiring and power."
     )
-
 oled = SSD1306_I2C(WIDTH, HEIGHT, i2c, addr=address)
 
 
+
+# Constantes
+BON_UID = (0x0C, 0x0A, 0x16, 0x9F) # FAUX TEST
+# BON_UID = (0x33, 0x59, 0x97, 0x13) # VRAI
+MAX_ESSAIS = 2
+LOCK_TIME = 60
+DELAI_ALARME = 12000
+
+LUMIERE_MIN = 1500
+LUMIERE_MAX = 65535
+PHOTO_SOMBRE = 2000
+PHOTO_CLAIR = 40000
+
+
+### SECTION METHODES ###
+def set_angle(angle):
+    pulse_width = MIN_PULSE_US + (angle / 180) * (MAX_PULSE_US - MIN_PULSE_US)
+    duty_cycle = int((pulse_width / PERIOD_US) * 65535)
+    servo.duty_u16(duty_cycle)
+
 def show_message(line1, line2=""):
     oled.fill(0)
-    oled.text(line1, 0, 0)
-    oled.text(line2, 0, 16)
-    oled.rect(0, 0, WIDTH, HEIGHT, 1)
+    line1 = line1[:14]     
+    line2 = line2[:14]     
+
+    x1 = (WIDTH - len(line1) * 8) // 2
+
+    if line2: 
+        x2 = (WIDTH - len(line2) * 8) // 2
+        oled.text(line1, x1, 6)
+        oled.text(line2, x2, 18)
+        oled.rect(0, 0, WIDTH, HEIGHT, 1)
+    else:
+        oled.text(line1, x1, 12)
     oled.show()
 
+def coffre_breach():
+    show_message("INTRUSION", "COFFRE-FORT")
+    alterne = False
+    while reed.value() == 1:
+        for freq, duration in tableau_son["renforce"]:
+            b = PWM(buzzer, freq=freq, duty_u16=32768)
+            for _ in range (max(1, int(duration/0.1))):
+                if reed.value() == 0:
+                    break
+                alterne = not alterne
+                couleur_rgb(0, 1, 1) if alterne else couleur_rgb(1, 1, 0)
+                sleep(0.1)
+            b.deinit()
+            if reed.value() == 0:
+                break
+    couleur_rgb(1, 1, 1)
+    type_buzzer("ferme")
 
-show_message("OLED 0.91 128x32", "Initialisation RFID")
+    show_message("BREACH", "TERMINEE")
+    sleep(2)
+    show_message("VEUILLEZ", "SCANNEE BADGE")
 
-rfid = MFRC522(Pins.D8, Pins.D7, Pins.D6, Pins.D9, Pins.D10)
-print("RFID pret")
-reed = Pin(Pins.D2, Pin.IN, Pin.PULL_UP)
-reed_state = reed.value()
-door_open_since = time.ticks_ms() if reed_state == 1 else None
-last_light_update = 0
-last_alarm = 0
-
-print("Capteur de porte sur D2 (GPIO 5)")
-door_status = "FERMEE" if reed_state == 0 else "OUVERTE"
-print("Porte", door_status)
-show_message("RFID pret", "Porte: " + door_status)
-
-card_present = False
-servo_unlocked = False
-door_opened_since_unlock = False
-last_rfid_check = time.ticks_ms()
-
-while True:
-    current_state = reed.value()
-
-    if current_state != reed_state:
-        time.sleep_ms(30)
-        current_state = reed.value()
-
-        if current_state != reed_state:
-            reed_state = current_state
-            door_status = "FERMEE" if reed_state == 0 else "OUVERTE"
-            print("Porte", door_status)
-            now = time.ticks_ms()
-            if reed_state == 1:
-                door_open_since = now
-                set_rgb(red=not servo_unlocked, green=servo_unlocked)
-            else:
-                door_open_since = None
-                door_light.duty_u16(0)
-
-            if servo_unlocked and reed_state == 1:
-                door_opened_since_unlock = True
-            elif servo_unlocked and door_opened_since_unlock:
-                set_servo_angle(LOCKED_ANGLE)
-                servo_unlocked = False
-                door_opened_since_unlock = False
-                print("Serrure verrouillee")
-                set_rgb(blue=True)
-                start_sound(DOOR_CLOSED_TONE)
-
-            message = "Acces autorise" if servo_unlocked else "RFID pret"
-            show_message(message, "Porte: " + door_status)
-
-    now = time.ticks_ms()
-    if reed_state == 1 and time.ticks_diff(now, last_light_update) >= LIGHT_UPDATE_INTERVAL_MS:
-        last_light_update = now
-        light_level = photo_cell.read()
-        door_light.duty_u16(light_level * 65_535 // 4_095)
-
-    if door_open_since is not None and time.ticks_diff(now, door_open_since) >= DOOR_ALARM_DELAY_MS:
-        if time.ticks_diff(now, last_alarm) >= ALARM_REPEAT_INTERVAL_MS:
-            last_alarm = now
-            start_sound(DOOR_ALARM_TONE)
-        set_rgb(red=(now // 500) % 2 == 0, green=False, blue=False)
-    elif reed_state == 0 and not servo_unlocked:
-        set_rgb(blue=True)
-
-    update_sound(now)
-
-    if time.ticks_diff(now, last_rfid_check) >= 200:
-        last_rfid_check = now
-        stat, _ = rfid.request(rfid.REQIDL)
-
-        if stat == rfid.OK:
-            if not card_present:
-                print("Carte lue !")
-                if not servo_unlocked:
-                    set_servo_angle(UNLOCKED_ANGLE)
-                    servo_unlocked = True
-                    door_opened_since_unlock = reed_state == 1
-                    print("Serrure deverrouillee")
-                    set_rgb(green=True)
-                    start_sound(ACCESS_TONE)
-                show_message("Acces autorise", "Porte: " + door_status)
-            card_present = True
+# Methode Scanner
+def scanner():
+    while True:
+        if reed.value() == 1 :
+            coffre_breach()
+            continue
+        status, _ = reader.request(reader.REQIDL)
+        if status == reader.OK:
+            status, serial = reader.anticoll()
+            if status == reader.OK:
+                if serial[0] == 0x88:
+                    print("This tag has a longer UID; this example supports 4-byte UIDs only.")
+                else:
+                    print("UID:", " ".join("{:02X}".format(byte) for byte in serial[:4]))
+                    if tuple(serial[:4]) == BON_UID:
+                        show_message("ACCES", "AUTORISE")
+                        return True
+                    else:
+                        show_message("ACCES", "REFUSE")
+                        return False
+            sleep(1)
         else:
-            if card_present:
-                message = "Acces autorise" if servo_unlocked else "RFID pret"
-                show_message(message, "Porte: " + door_status)
-            card_present = False
+            sleep(0.1)
 
-    time.sleep_ms(10)
+# Methode Couleur RGB
+def couleur_rgb(r=0, g=0, b=0):
+    rgb_rouge.value(r)
+    rgb_vert.value(g)
+    rgb_bleu.value(b)
+
+def changement_luminosite():
+    brut = photoCell.read_u16()
+    ratio = (brut - PHOTO_SOMBRE) / (PHOTO_CLAIR - PHOTO_SOMBRE)
+    ratio = max(0, min(1, ratio))
+    obscure = 1 - ratio
+    valeur_finale = int(LUMIERE_MIN + (obscure ** 2) * (LUMIERE_MAX-LUMIERE_MIN))
+    pwm_led.duty_u16(valeur_finale)
+    print(valeur_finale)
+
+# Methode Buzzer
+def type_buzzer(situation):
+    for freq, duration in tableau_son[situation]:
+        b = PWM(buzzer, freq=freq, duty_u16=32768)
+        sleep(duration)
+        b.deinit()
+        sleep(0.1) 
+
+# Methode Acces au Coffre
+def acces_refuse(essais):
+    essais += 1
+    couleur_rgb(0, 1, 1)
+    type_buzzer("refuse")
+    couleur_rgb(1, 1, 1)
+    print("Essai {}/3".format(essais, MAX_ESSAIS))
+    
+    if essais > MAX_ESSAIS:
+        show_message("TROP D'ESSAIS", "FERME POUR {}".format(LOCK_TIME)) #LCD SHOWS THE MESSAGE
+        fin = ticks_add(ticks_ms(), LOCK_TIME * 1000)
+        type_buzzer("rejet")
+
+        while ticks_diff(fin, ticks_ms()) > 0:
+            couleur_rgb(0,1,1)
+            if reed.value() == 1:
+                coffre_breach()
+            sleep(0.1)
+
+        couleur_rgb(1, 1, 1)
+        show_message("VERROUILLE", "APPROCHEZ BADGE")
+        essais = 0
+    return essais
+
+def coffre_ouvert_fermer():
+    debut_ouverture = ticks_ms()
+    est_ouvert = False
+    prochain_bip = debut_ouverture
+
+    while True:
+        if reed.value() == 1:
+            changement_luminosite()
+            if not est_ouvert:
+                est_ouvert = True
+                show_message("COFFRE", "OUVERT")
+            if ((ticks_diff(ticks_ms(), debut_ouverture) > DELAI_ALARME) 
+                    and ticks_diff(ticks_ms(), prochain_bip) >= 0):
+                show_message("FERME LE", "COFFRE-FORT!")
+                type_buzzer("long_ouvert")
+                prochain_bip = ticks_add(ticks_ms(), 2000)
+        else :
+            pwm_led.duty_u16(0)
+
+            if est_ouvert:
+                sleep(0.2)
+                if reed.value() == 0:
+                    return True
+            elif ticks_diff(ticks_ms(), debut_ouverture) > DELAI_ALARME:
+                return False 
+        sleep(0.05)
+
+# Coffre ouvert
+def coffre_ouvert():
+    set_angle(0)
+    coffre_ouvert_fermer()
+    fermer_coffre()
+
+# Coffre ferme
+def fermer_coffre():
+    set_angle(90)
+    couleur_rgb(1, 1, 1)
+    pwm_led.duty_u16(0)
+    type_buzzer("ferme")
+    show_message("COFFRE", "FERME")
+
+# Main program
+# Reed = 0 - Aimant (fermer)
+# Reed = 1 - Pas aimant (ouvert)
+try :
+    set_angle(90)
+    pwm_led.duty_u16(0)
+    couleur_rgb(1, 1, 1)
+    show_message("SCANNER PRET", "APPROCHEZ BADGE") 
+    essais = 0
+    while True: 
+        if scanner():
+            couleur_rgb(1, 0, 1)
+            type_buzzer("accepte")
+            coffre_ouvert()
+        else:
+            essais = acces_refuse(essais)
+
+except KeyboardInterrupt:
+    print('Arrêt du programme')
+    show_message("ARRET", "COFFRE-FORT")
+    couleur_rgb(1, 1, 1)
+    pwm_led.deinit()
+    servo.deinit()
